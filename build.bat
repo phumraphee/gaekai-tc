@@ -58,7 +58,7 @@ exit /b 0
 :test
 "%CSC%" %CSC_FLAGS% /target:exe /out:dist\GaeKai.Tests.exe ^
     /r:System.Windows.Forms.dll ^
-    tests\*.cs src\LayoutConverter.cs src\TerminalWindows.cs src\Hotkey.cs src\NativeMethods.cs
+    tests\*.cs src\LayoutConverter.cs src\TerminalWindows.cs src\Hotkey.cs src\NativeMethods.cs src\DoubleCtrl.cs
 if errorlevel 1 (
     echo [ERROR] Test build failed.
     exit /b 1

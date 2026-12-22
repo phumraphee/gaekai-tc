@@ -19,7 +19,8 @@ namespace GaeKai
         public static async Task<bool> ConvertSelectionAsync(AppSettings settings, IntPtr owner)
         {
             // ต้องรอให้ผู้ใช้ปล่อยปุ่มคีย์ลัดก่อน ไม่อย่างนั้น Ctrl+C จะกลายเป็น Ctrl+Shift+C
-            await WaitForKeysReleasedAsync(settings.Hotkey);
+            await WaitForKeysReleasedAsync(settings.DoubleCtrl
+                ? new Hotkey(NativeMethods.MOD_CONTROL, Keys.None) : settings.Hotkey);
 
             ClipboardHelper.Snapshot backup = settings.RestoreClipboard ? ClipboardHelper.Capture(owner) : null;
 

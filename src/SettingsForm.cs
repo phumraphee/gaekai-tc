@@ -7,6 +7,8 @@ namespace GaeKai
     internal sealed class SettingsForm : Form
     {
         private readonly HotkeyBox hotkeyBox = new HotkeyBox();
+        private readonly CheckBox doubleCtrlBox = new CheckBox();   // GaeKai-TC
+        private readonly ComboBox ctrlSideBox = new ComboBox();     // GaeKai-TC
         private readonly CheckBox switchLayoutBox = new CheckBox();
         private readonly CheckBox restoreClipboardBox = new CheckBox();
         private readonly CheckBox startupBox = new CheckBox();
@@ -37,9 +39,26 @@ namespace GaeKai
             root.Padding = new Padding(14, 12, 14, 10);
             root.Dock = DockStyle.Fill;
 
+            // GaeKai-TC: tap Ctrl twice
+            FlowLayoutPanel ctrlRow = new FlowLayoutPanel();
+            ctrlRow.AutoSize = true;
+            ctrlRow.WrapContents = false;
+            ctrlRow.Margin = new Padding(0, 0, 0, 10);
+            doubleCtrlBox.AutoSize = true;
+            doubleCtrlBox.Text = "แปลงเมื่อกด Ctrl สองครั้งติดกัน";
+            doubleCtrlBox.Font = new Font(Font, FontStyle.Bold);
+            doubleCtrlBox.Checked = settings.DoubleCtrl;
+            ctrlRow.Controls.Add(doubleCtrlBox);
+            ctrlSideBox.DropDownStyle = ComboBoxStyle.DropDownList;
+            ctrlSideBox.Items.AddRange(new object[] { "Ctrl ซ้ายหรือขวา", "Ctrl ซ้ายเท่านั้น", "Ctrl ขวาเท่านั้น" });
+            ctrlSideBox.SelectedIndex = (int)settings.CtrlSide;
+            ctrlSideBox.Width = 150;
+            ctrlRow.Controls.Add(ctrlSideBox);
+            root.Controls.Add(ctrlRow);
+
             Label hotkeyLabel = new Label();
             hotkeyLabel.AutoSize = true;
-            hotkeyLabel.Text = "คีย์ลัดสำหรับแปลงข้อความที่คลุมไว้";
+            hotkeyLabel.Text = "หรือใช้คีย์ลัด (เมื่อไม่ได้เลือกด้านบน)";
             hotkeyLabel.Font = new Font(Font, FontStyle.Bold);
             hotkeyLabel.Margin = new Padding(3, 0, 3, 6);
             root.Controls.Add(hotkeyLabel);
@@ -109,6 +128,16 @@ namespace GaeKai
             get { return hotkeyBox.Hotkey; }
         }
 
+        public bool DoubleCtrl
+        {
+            get { return doubleCtrlBox.Checked; }
+        }
+
+        public CtrlSide CtrlSide
+        {
+            get { return (CtrlSide)Math.Max(0, ctrlSideBox.SelectedIndex); }
+        }
+
         public bool SwitchKeyboardLayout
         {
             get { return switchLayoutBox.Checked; }
@@ -127,6 +156,12 @@ namespace GaeKai
         private void OnSave(object sender, EventArgs e)
         {
             Hotkey hotkey = hotkeyBox.Hotkey;
+            if (doubleCtrlBox.Checked)
+            {
+                DialogResult = DialogResult.OK;
+                Close();
+                return;
+            }
             if (hotkey == null || !hotkey.IsValid)
             {
                 MessageBox.Show(this, "กรุณากดคีย์ลัดที่ต้องการในช่องคีย์ลัด", Text,

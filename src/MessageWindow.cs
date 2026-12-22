@@ -9,6 +9,7 @@ namespace GaeKai
     internal sealed class MessageWindow : NativeWindow, IDisposable
     {
         private const int HotkeyId = 0x4B41; // "KA"
+        private const int WM_APP_DOUBLECTRL = 0x8000 + 0x4B; // WM_APP + "K" (GaeKai-TC)
 
         internal static readonly int ShowSettingsMessage =
             NativeMethods.RegisterWindowMessage(InstallLayout.ShowSettingsMessageName);
@@ -47,6 +48,12 @@ namespace GaeKai
             return registered;
         }
 
+        /// <summary>GaeKai-TC: called from the keyboard hook; runs HotkeyPressed later on the message loop.</summary>
+        public void PostDoubleCtrl()
+        {
+            NativeMethods.PostMessage(Handle, WM_APP_DOUBLECTRL, IntPtr.Zero, IntPtr.Zero);
+        }
+
         public void UnregisterHotkey()
         {
             if (!registered) return;
@@ -56,7 +63,7 @@ namespace GaeKai
 
         protected override void WndProc(ref Message m)
         {
-            if (m.Msg == NativeMethods.WM_HOTKEY && m.WParam.ToInt32() == HotkeyId)
+            if ((m.Msg == NativeMethods.WM_HOTKEY && m.WParam.ToInt32() == HotkeyId) || m.Msg == WM_APP_DOUBLECTRL)
             {
                 EventHandler handler = HotkeyPressed;
                 if (handler != null) handler(this, EventArgs.Empty);

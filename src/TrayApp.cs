@@ -10,6 +10,7 @@ namespace GaeKai
     {
         private readonly AppSettings settings;
         private readonly MessageWindow window;
+        private DoubleCtrlHook ctrlHook; // GaeKai-TC
         private readonly NotifyIcon tray;
         private readonly ToolStripMenuItem hotkeyItem;
         private readonly ToolStripMenuItem pauseItem;
@@ -26,7 +27,8 @@ namespace GaeKai
             {
                 // ครั้งแรกที่เปิดแบบไม่ผ่านตัวติดตั้ง: ตั้งให้เปิดอัตโนมัติพร้อม Windows เลย
                 // (ถ้าติดตั้งผ่าน GaeKai-Setup.exe ผู้ใช้เลือกเรื่องนี้ไว้ในตัวติดตั้งแล้ว)
-                if (!InstallLayout.IsInstalled)
+                // GaeKai-TC: not when an admin already starts it for every user (HKLM Run)
+                if (!InstallLayout.IsInstalled && !MachineAutostart())
                 {
                     try { StartupManager.SetEnabled(true); }
                     catch (Exception) { }
@@ -75,7 +77,7 @@ namespace GaeKai
 
             if (ApplyHotkey() && !autostarted && !settings.Paused)
             {
-                ShowBalloon("โปรแกรมทำงานอยู่ที่ถาดไอคอนมุมขวาล่าง\nคลุมข้อความที่พิมพ์ผิดภาษา แล้วกด " + settings.Hotkey,
+                ShowBalloon("โปรแกรมทำงานอยู่ที่ถาดไอคอนมุมขวาล่าง\nคลุมข้อความที่พิมพ์ผิดภาษา แล้วกด " + settings.TriggerText,
                     ToolTipIcon.Info, false);
             }
         }
@@ -102,9 +104,25 @@ namespace GaeKai
         private bool ApplyHotkey()
         {
             bool ok = true;
+            if (ctrlHook != null)
+            {
+                ctrlHook.Dispose();
+                ctrlHook = null;
+            }
             if (settings.Paused || settingsForm != null)
             {
                 window.UnregisterHotkey();
+            }
+            else if (settings.DoubleCtrl)
+            {
+                window.UnregisterHotkey();
+                ctrlHook = new DoubleCtrlHook(settings.CtrlSide, settings.DoubleCtrlIntervalMs,
+                    settings.DoubleCtrlMaxHoldMs, window.PostDoubleCtrl);
+                ok = ctrlHook.Install();
+                if (!ok)
+                {
+                    ShowBalloon("ใช้การกด Ctrl สองครั้งไม่ได้\nคลิกที่นี่เพื่อเปลี่ยนเป็นคีย์ลัด", ToolTipIcon.Warning, true);
+                }
             }
             else
             {
@@ -122,11 +140,11 @@ namespace GaeKai
         private void UpdateUi(bool hotkeyActive)
         {
             string state = settings.Paused ? " (หยุดชั่วคราว)" : hotkeyActive ? "" : " (ใช้งานไม่ได้)";
-            hotkeyItem.Text = "คีย์ลัด: " + settings.Hotkey + state;
+            hotkeyItem.Text = "คีย์ลัด: " + settings.TriggerText + state;
             pauseItem.Checked = settings.Paused;
             tray.Icon = settings.Paused || !hotkeyActive ? AppIcon.Paused : AppIcon.Small;
 
-            string tip = Program.AppName + " — " + settings.Hotkey + state;
+            string tip = Program.AppName + " — " + settings.TriggerText + state;
             tray.Text = tip.Length > 63 ? tip.Substring(0, 63) : tip; // NotifyIcon รับได้สูงสุด 63 ตัวอักษร
         }
 
@@ -153,7 +171,9 @@ namespace GaeKai
 
             if (form.DialogResult == DialogResult.OK)
             {
-                settings.Hotkey = form.SelectedHotkey;
+                if (form.SelectedHotkey != null && form.SelectedHotkey.IsValid) settings.Hotkey = form.SelectedHotkey;
+                settings.DoubleCtrl = form.DoubleCtrl;
+                settings.CtrlSide = form.CtrlSide;
                 settings.SwitchKeyboardLayout = form.SwitchKeyboardLayout;
                 settings.RestoreClipboard = form.RestoreClipboard;
                 SetStartup(form.StartWithWindows);
@@ -210,12 +230,28 @@ namespace GaeKai
                 "แก้ข้อความที่พิมพ์ผิดภาษา ไทย ⇄ อังกฤษ (แป้นเกษมณี)\n\n" +
                 "วิธีใช้:\n" +
                 "1. คลุม (เลือก) ข้อความที่พิมพ์ผิดภาษา\n" +
-                "2. กด " + settings.Hotkey + "\n\n" +
+                "2. กด " + settings.TriggerText + "\n\n" +
                 "ตัวอย่าง:\n" +
                 "    l;ylfu  →  สวัสดี\n" +
                 "    เนนก  →  good\n\n" +
                 "ไฟล์ตั้งค่า: " + AppSettings.FilePath,
                 Program.DisplayName, MessageBoxButtons.OK, MessageBoxIcon.Information);
+        }
+
+        private static bool MachineAutostart()
+        {
+            try
+            {
+                using (Microsoft.Win32.RegistryKey key =
+                    Microsoft.Win32.Registry.LocalMachine.OpenSubKey(InstallLayout.RunKeyPath, false))
+                {
+                    return key != null && key.GetValue(InstallLayout.AppName) != null;
+                }
+            }
+            catch (Exception)
+            {
+                return false;
+            }
         }
 
         private void ShowBalloon(string text, ToolTipIcon icon, bool opensSettings)
@@ -236,6 +272,7 @@ namespace GaeKai
         {
             if (disposing)
             {
+                if (ctrlHook != null) ctrlHook.Dispose();
                 tray.Dispose();
                 window.Dispose();
             }

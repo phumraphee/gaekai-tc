@@ -16,6 +16,12 @@ namespace GaeKai
         public bool RestoreClipboard = true;
         public bool Paused;
 
+        // GaeKai-TC: Trigger=DoubleCtrl (default) | Hotkey
+        public bool DoubleCtrl = true;
+        public CtrlSide CtrlSide = CtrlSide.Both;
+        public uint DoubleCtrlIntervalMs = 300;
+        public uint DoubleCtrlMaxHoldMs = 250;
+
         public static string FolderPath
         {
             get
@@ -70,6 +76,14 @@ namespace GaeKai
             settings.SwitchKeyboardLayout = ReadBool(values, "SwitchKeyboardLayout", settings.SwitchKeyboardLayout);
             settings.RestoreClipboard = ReadBool(values, "RestoreClipboard", settings.RestoreClipboard);
             settings.Paused = ReadBool(values, "Paused", settings.Paused);
+            if (values.TryGetValue("Trigger", out value))
+                settings.DoubleCtrl = !string.Equals(value, "Hotkey", StringComparison.OrdinalIgnoreCase);
+            CtrlSide side;
+            if (values.TryGetValue("CtrlSide", out value) && Enum.TryParse(value, true, out side) &&
+                Enum.IsDefined(typeof(CtrlSide), side))
+                settings.CtrlSide = side;
+            settings.DoubleCtrlIntervalMs = ReadMs(values, "DoubleCtrlIntervalMs", settings.DoubleCtrlIntervalMs);
+            settings.DoubleCtrlMaxHoldMs = ReadMs(values, "DoubleCtrlMaxHoldMs", settings.DoubleCtrlMaxHoldMs);
             return settings;
         }
 
@@ -82,7 +96,32 @@ namespace GaeKai
             sb.AppendLine("SwitchKeyboardLayout=" + SwitchKeyboardLayout.ToString().ToLowerInvariant());
             sb.AppendLine("RestoreClipboard=" + RestoreClipboard.ToString().ToLowerInvariant());
             sb.AppendLine("Paused=" + Paused.ToString().ToLowerInvariant());
+            sb.AppendLine("Trigger=" + (DoubleCtrl ? "DoubleCtrl" : "Hotkey"));
+            sb.AppendLine("CtrlSide=" + CtrlSide);
+            sb.AppendLine("DoubleCtrlIntervalMs=" + DoubleCtrlIntervalMs);
+            sb.AppendLine("DoubleCtrlMaxHoldMs=" + DoubleCtrlMaxHoldMs);
             File.WriteAllText(FilePath, sb.ToString(), new UTF8Encoding(false));
+        }
+
+        /// <summary>Milliseconds, kept to 100–1000 so a typo cannot make it fire on normal typing.</summary>
+        private static uint ReadMs(Dictionary<string, string> values, string key, uint fallback)
+        {
+            string value;
+            uint result;
+            if (values.TryGetValue(key, out value) && uint.TryParse(value, out result))
+                return Math.Max(100u, Math.Min(1000u, result));
+            return fallback;
+        }
+
+        /// <summary>What to show for the trigger, e.g. "Ctrl สองครั้ง".</summary>
+        public string TriggerText
+        {
+            get
+            {
+                if (!DoubleCtrl) return Hotkey.ToString();
+                string side = CtrlSide == CtrlSide.Left ? " ซ้าย" : CtrlSide == CtrlSide.Right ? " ขวา" : "";
+                return "Ctrl" + side + " สองครั้ง";
+            }
         }
 
         private static bool ReadBool(Dictionary<string, string> values, string key, bool fallback)

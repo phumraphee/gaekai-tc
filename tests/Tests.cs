@@ -121,6 +121,51 @@ namespace GaeKai.Tests
             Expect(Hotkey.Parse(Hotkey.Default.ToString()).ToString() == Hotkey.Default.ToString(), "default hotkey round trip");
             Expect(new Hotkey(NativeMethods.MOD_CONTROL, Keys.ShiftKey).IsValid == false, "modifier-only key is invalid");
 
+            // ---- GaeKai-TC: กด Ctrl สองครั้ง ----
+            {
+                DoubleTapDetector d = new DoubleTapDetector();
+                d.CtrlDown(1000); Expect(!d.CtrlUp(1080), "tap 1 alone does not fire");
+                d.CtrlDown(1200); Expect(d.CtrlUp(1270), "double tap fires");
+                d.CtrlDown(1400); Expect(!d.CtrlUp(1450), "third tap starts over");
+
+                d = new DoubleTapDetector();
+                d.CtrlDown(0); d.CtrlUp(80); d.CtrlDown(500); Expect(!d.CtrlUp(560), "gap over 300 ms: no fire");
+                d.CtrlDown(700); Expect(d.CtrlUp(760), "…but that tap counts as a new first tap");
+
+                d = new DoubleTapDetector();
+                d.CtrlDown(0); d.CtrlUp(80); d.CtrlDown(200); Expect(!d.CtrlUp(500), "second press held 300 ms: no fire");
+
+                d = new DoubleTapDetector();
+                d.CtrlDown(0); d.CtrlUp(400); d.CtrlDown(500); Expect(!d.CtrlUp(560), "first press held 400 ms: no fire");
+
+                d = new DoubleTapDetector();
+                d.CtrlDown(0); d.OtherKey(); d.CtrlUp(80); d.CtrlDown(200); Expect(!d.CtrlUp(260), "Ctrl+C then Ctrl: no fire");
+
+                d = new DoubleTapDetector();
+                d.CtrlDown(0); d.CtrlUp(80); d.OtherKey(); d.CtrlDown(200); Expect(!d.CtrlUp(260), "key between the taps: no fire");
+
+                d = new DoubleTapDetector();
+                d.CtrlDown(0); d.CtrlUp(80); d.CtrlDown(150); d.OtherKey(); Expect(!d.CtrlUp(200), "Ctrl, then Ctrl+V: no fire");
+
+                d = new DoubleTapDetector();
+                d.CtrlDown(0); d.CtrlDown(30); d.CtrlDown(60); d.CtrlUp(90); d.CtrlDown(200);
+                Expect(d.CtrlUp(260), "auto-repeat downs ignored (hold measured from the first down)");
+
+                d = new DoubleTapDetector();
+                d.CtrlDown(0); d.CtrlDown(500); Expect(!d.CtrlUp(600), "long hold with auto-repeat: no fire");
+
+                d = new DoubleTapDetector();
+                Expect(!d.CtrlUp(10), "up without down: no fire");
+
+                d = new DoubleTapDetector();
+                uint t = uint.MaxValue - 100;
+                d.CtrlDown(t); d.CtrlUp(t + 50); d.CtrlDown(unchecked(t + 150)); Expect(d.CtrlUp(unchecked(t + 200)), "clock wrap");
+
+                d = new DoubleTapDetector();
+                d.IntervalMs = 500;
+                d.CtrlDown(0); d.CtrlUp(80); d.CtrlDown(500); Expect(d.CtrlUp(560), "interval is configurable");
+            }
+
             Console.WriteLine();
             Console.WriteLine("{0} passed, {1} failed", passed, failed);
             return failed == 0 ? 0 : 1;

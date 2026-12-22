@@ -1,3 +1,17 @@
+# GaeKai-TC — our build of GaeKai
+
+This is a private copy of **[GaeKai](https://github.com/piyawaterrors/GaeKai)** by Piyawat Khemawiriyaanan (`piyawaterrors`), MIT licence (see [LICENSE](LICENSE)), taken from upstream tag **v1.1.0** (commit 4bdd2f7). All credit for the app goes to the upstream author.
+
+What we changed (Windows only):
+- New trigger **tap Ctrl twice** (default). Setting `Trigger=DoubleCtrl | Hotkey`, `CtrlSide=Both | Left | Right`, `DoubleCtrlIntervalMs=300`, `DoubleCtrlMaxHoldMs=250` in `%APPDATA%\GaeKai\settings.ini`. The old hotkey stays as an option.
+- All keyboard code for this is in one file: [src/DoubleCtrl.cs](src/DoubleCtrl.cs). It uses a low-level keyboard hook that only checks whether a key is a Ctrl key; it never stores, logs or buffers keys and passes every key on. Keys sent by programs (GaeKai's own Ctrl+C / Ctrl+V) are ignored.
+- No HKCU Run entry on first run when an admin already starts it for every user (HKLM Run value `GaeKai`).
+- CI builds Windows only, checks there is no network code, publishes GaeKai.exe + SHA256SUMS.txt on tags `v*-tcN`.
+
+The upstream README follows.
+
+---
+
 # GaeKai (แก้ไข) — แก้ข้อความที่พิมพ์ผิดภาษา ไทย ⇄ English
 
 ลืมกดเปลี่ยนภาษาก่อนพิมพ์? แค่ **คลุมข้อความ** แล้วกด **`Ctrl + Shift + Space`** ข้อความจะถูกแก้เป็นภาษาที่ตั้งใจพิมพ์ทันที
