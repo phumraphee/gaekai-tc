@@ -3,8 +3,8 @@
 This is a private copy of **[GaeKai](https://github.com/piyawaterrors/GaeKai)** by Piyawat Khemawiriyaanan (`piyawaterrors`), MIT licence (see [LICENSE](LICENSE)), taken from upstream tag **v1.1.0** (commit 4bdd2f7). All credit for the app goes to the upstream author.
 
 What we changed (Windows only):
-- New trigger **tap Ctrl twice** (default). Setting `Trigger=DoubleCtrl | Hotkey`, `CtrlSide=Both | Left | Right`, `DoubleCtrlIntervalMs=300`, `DoubleCtrlMaxHoldMs=250` in `%APPDATA%\GaeKai\settings.ini`. The old hotkey stays as an option.
-- All keyboard code for this is in one file: [src/DoubleCtrl.cs](src/DoubleCtrl.cs). It uses a low-level keyboard hook that only checks whether a key is a Ctrl key; it never stores, logs or buffers keys and passes every key on. Keys sent by programs (GaeKai's own Ctrl+C / Ctrl+V) are ignored.
+- New trigger **tap Ctrl twice** (default). Setting `Trigger=DoubleCtrl | Hotkey`, `CtrlSide=Both | Left | Right`, `DoubleCtrlIntervalMs=300`, `DoubleCtrlMaxHoldMs=250`, `AcceptInjectedKeys=false` (set true on a PC used through a remote-desktop tool that sends keys as software input) in `%APPDATA%\GaeKai\settings.ini`. The old hotkey stays as an option.
+- All keyboard code for this is in one file: [src/DoubleCtrl.cs](src/DoubleCtrl.cs). It uses a low-level keyboard hook that only checks whether a key is a Ctrl key; it never stores, logs or buffers keys and passes every key on. GaeKai's own Ctrl+C / Ctrl+V are marked and always ignored; keys sent by other programs are ignored unless `AcceptInjectedKeys=true`.
 - No HKCU Run entry on first run when an admin already starts it for every user (HKLM Run value `GaeKai`).
 - CI builds Windows only, checks there is no network code, publishes GaeKai.exe + SHA256SUMS.txt on tags `v*-tcN`.
 

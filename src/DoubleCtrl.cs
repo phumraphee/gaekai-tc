@@ -8,7 +8,9 @@ using System.Runtime.InteropServices;
 //  - It never stores, logs or copies any key. It keeps no list or buffer: just a few numbers
 //    (when Ctrl went down, when the last tap ended, how many taps).
 //  - Every key, Ctrl included, is always passed on (CallNextHookEx). Nothing is swallowed.
-//  - Keys sent by a program (LLKHF_INJECTED), like GaeKai's own Ctrl+C / Ctrl+V, are ignored.
+//  - GaeKai's own Ctrl+C / Ctrl+V carry a marker (OwnInputMarker) and are always ignored.
+//  - Keys sent by other programs (LLKHF_INJECTED) are ignored too, unless AcceptInjected=true
+//    (needed when the PC is used through a remote-desktop tool that sends keys as software input).
 
 namespace GaeKai
 {
@@ -110,7 +112,11 @@ namespace GaeKai
         [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
         private static extern IntPtr GetModuleHandle(string lpModuleName);
 
+        /// <summary>Put in dwExtraInfo of every key GaeKai sends itself ("GKTC").</summary>
+        internal static readonly IntPtr OwnInputMarker = new IntPtr(0x474B5443);
+
         private readonly DoubleTapDetector detector = new DoubleTapDetector();
+        private readonly bool acceptInjected;
         private readonly HookProc proc; // kept in a field so the GC does not collect it
         private readonly CtrlSide side;
         private readonly Action fired;
@@ -118,9 +124,10 @@ namespace GaeKai
 
         /// <param name="fired">Called on the UI thread (the hook runs on the thread that installed it).
         /// Must return fast: post work, do not run it inside the hook.</param>
-        public DoubleCtrlHook(CtrlSide side, uint intervalMs, uint maxHoldMs, Action fired)
+        public DoubleCtrlHook(CtrlSide side, uint intervalMs, uint maxHoldMs, bool acceptInjected, Action fired)
         {
             this.side = side;
+            this.acceptInjected = acceptInjected;
             this.fired = fired;
             detector.IntervalMs = intervalMs;
             detector.MaxHoldMs = maxHoldMs;
@@ -159,7 +166,8 @@ namespace GaeKai
             if (nCode >= 0)
             {
                 KBDLLHOOKSTRUCT k = (KBDLLHOOKSTRUCT)Marshal.PtrToStructure(lParam, typeof(KBDLLHOOKSTRUCT));
-                if ((k.flags & LLKHF_INJECTED) == 0)
+                bool injected = (k.flags & LLKHF_INJECTED) != 0;
+                if (k.dwExtraInfo != OwnInputMarker && (!injected || acceptInjected))
                 {
                     int msg = wParam.ToInt32();
                     bool down = msg == WM_KEYDOWN || msg == WM_SYSKEYDOWN;

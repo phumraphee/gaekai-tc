@@ -165,6 +165,7 @@ namespace GaeKai
             input.U.ki.wVk = vk;
             input.U.ki.wScan = (ushort)NativeMethods.MapVirtualKey(vk, NativeMethods.MAPVK_VK_TO_VSC);
             input.U.ki.dwFlags = flags;
+            input.U.ki.dwExtraInfo = DoubleCtrlHook.OwnInputMarker; // GaeKai-TC: the hook skips our own keys
             return input;
         }
 

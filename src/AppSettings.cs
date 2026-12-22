@@ -21,6 +21,7 @@ namespace GaeKai
         public CtrlSide CtrlSide = CtrlSide.Both;
         public uint DoubleCtrlIntervalMs = 300;
         public uint DoubleCtrlMaxHoldMs = 250;
+        public bool AcceptInjectedKeys; // true only for PCs used through remote-desktop tools
 
         public static string FolderPath
         {
@@ -84,6 +85,7 @@ namespace GaeKai
                 settings.CtrlSide = side;
             settings.DoubleCtrlIntervalMs = ReadMs(values, "DoubleCtrlIntervalMs", settings.DoubleCtrlIntervalMs);
             settings.DoubleCtrlMaxHoldMs = ReadMs(values, "DoubleCtrlMaxHoldMs", settings.DoubleCtrlMaxHoldMs);
+            settings.AcceptInjectedKeys = ReadBool(values, "AcceptInjectedKeys", settings.AcceptInjectedKeys);
             return settings;
         }
 
@@ -100,6 +102,7 @@ namespace GaeKai
             sb.AppendLine("CtrlSide=" + CtrlSide);
             sb.AppendLine("DoubleCtrlIntervalMs=" + DoubleCtrlIntervalMs);
             sb.AppendLine("DoubleCtrlMaxHoldMs=" + DoubleCtrlMaxHoldMs);
+            sb.AppendLine("AcceptInjectedKeys=" + AcceptInjectedKeys.ToString().ToLowerInvariant());
             File.WriteAllText(FilePath, sb.ToString(), new UTF8Encoding(false));
         }
 

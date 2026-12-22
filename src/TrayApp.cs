@@ -117,7 +117,7 @@ namespace GaeKai
             {
                 window.UnregisterHotkey();
                 ctrlHook = new DoubleCtrlHook(settings.CtrlSide, settings.DoubleCtrlIntervalMs,
-                    settings.DoubleCtrlMaxHoldMs, window.PostDoubleCtrl);
+                    settings.DoubleCtrlMaxHoldMs, settings.AcceptInjectedKeys, window.PostDoubleCtrl);
                 ok = ctrlHook.Install();
                 if (!ok)
                 {
