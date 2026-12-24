@@ -277,14 +277,21 @@ namespace GaeKai.Tests
                 bool opened = false;
                 Thread holder = new Thread(delegate()
                 {
-                    opened = NativeMethods.OpenClipboard(IntPtr.Zero);
+                    // With a window of its own: two opens without a window in one process do not exclude each other.
+                    NativeWindow window = new NativeWindow();
+                    window.CreateHandle(new CreateParams());
+                    opened = NativeMethods.OpenClipboard(window.Handle);
                     held.Set();
                     release.WaitOne();
                     if (opened) NativeMethods.CloseClipboard();
+                    window.DestroyHandle();
                 });
                 holder.Start();
                 held.WaitOne();
                 Expect(opened, "clipboard: test thread holds it");
+                bool blocked = !NativeMethods.OpenClipboard(IntPtr.Zero);
+                if (!blocked) NativeMethods.CloseClipboard();
+                Expect(blocked, "clipboard: nobody else can open it meanwhile");
 
                 Task<string> text = ClipboardHelper.GetTextAsync(IntPtr.Zero);
                 Expect(!text.IsCompleted, "clipboard: caller gets control back while it is held");
