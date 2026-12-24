@@ -1,5 +1,8 @@
 // ชุดทดสอบเล็กๆ ไม่ต้องพึ่ง framework ภายนอก — สั่งรัน: build.bat test
 using System;
+using System.Runtime.InteropServices;
+using System.Threading;
+using System.Threading.Tasks;
 using System.Windows.Forms;
 
 namespace GaeKai.Tests
@@ -166,9 +169,129 @@ namespace GaeKai.Tests
                 d.CtrlDown(0); d.CtrlUp(80); d.CtrlDown(500); Expect(d.CtrlUp(560), "interval is configurable");
             }
 
+            TestKeyFilter();
+            TestHookThread();
+            TestClipboardWait();
+
             Console.WriteLine();
             Console.WriteLine("{0} passed, {1} failed", passed, failed);
             return failed == 0 ? 0 : 1;
+        }
+
+        // ---- GaeKai-TC: which key events reach the detector ----
+        private const int Down = 0x0100, Up = 0x0101;
+        private const uint LCtrl = 0xA2, RCtrl = 0xA3, KeyA = 0x41, Injected = 0x10;
+
+        private static bool DoubleTap(DoubleCtrlHook h, uint vk, uint flags, IntPtr extra)
+        {
+            bool early = h.OnKey(Down, vk, flags, 1000, extra) | h.OnKey(Up, vk, flags, 1050, extra)
+                | h.OnKey(Down, vk, flags, 1150, extra);
+            return h.OnKey(Up, vk, flags, 1200, extra) && !early;
+        }
+
+        private static DoubleCtrlHook NewHook(CtrlSide side, bool acceptInjected, Action fired)
+        {
+            return new DoubleCtrlHook(side, 300, 250, acceptInjected, fired);
+        }
+
+        private static void TestKeyFilter()
+        {
+            Action none = delegate { };
+            Expect(DoubleTap(NewHook(CtrlSide.Both, false, none), LCtrl, 0, IntPtr.Zero), "filter: left Ctrl, Both");
+            Expect(DoubleTap(NewHook(CtrlSide.Both, false, none), RCtrl, 0, IntPtr.Zero), "filter: right Ctrl, Both");
+            Expect(!DoubleTap(NewHook(CtrlSide.Left, false, none), RCtrl, 0, IntPtr.Zero), "filter: right Ctrl, Left only");
+            Expect(!DoubleTap(NewHook(CtrlSide.Right, false, none), LCtrl, 0, IntPtr.Zero), "filter: left Ctrl, Right only");
+            Expect(!DoubleTap(NewHook(CtrlSide.Both, false, none), KeyA, 0, IntPtr.Zero), "filter: another key");
+            Expect(!DoubleTap(NewHook(CtrlSide.Both, false, none), LCtrl, Injected, IntPtr.Zero), "filter: injected ignored");
+            Expect(DoubleTap(NewHook(CtrlSide.Both, true, none), LCtrl, Injected, IntPtr.Zero), "filter: injected accepted");
+            Expect(!DoubleTap(NewHook(CtrlSide.Both, true, none), LCtrl, Injected, DoubleCtrlHook.OwnInputMarker),
+                "filter: own keys always ignored");
+
+            DoubleCtrlHook h = NewHook(CtrlSide.Both, false, none);
+            h.OnKey(Down, LCtrl, 0, 0, IntPtr.Zero); h.OnKey(Up, LCtrl, 0, 50, IntPtr.Zero);
+            h.OnKey(Down, KeyA, 0, 80, IntPtr.Zero); h.OnKey(Up, KeyA, 0, 100, IntPtr.Zero);
+            h.OnKey(Down, LCtrl, 0, 150, IntPtr.Zero);
+            Expect(!h.OnKey(Up, LCtrl, 0, 200, IntPtr.Zero), "filter: key between the taps");
+        }
+
+        // ---- GaeKai-TC: the real hook on its own thread ----
+        private static void TestHookThread()
+        {
+            int firedOn = 0;
+            using (AutoResetEvent fired = new AutoResetEvent(false))
+            using (DoubleCtrlHook h = NewHook(CtrlSide.Both, true,
+                delegate { firedOn = Thread.CurrentThread.ManagedThreadId; fired.Set(); }))
+            {
+                Expect(h.Install(), "hook thread: installs");
+                Expect(h.Install(), "hook thread: second Install is harmless");
+
+                // This thread has no message loop and is blocked in WaitOne, like a busy UI thread:
+                // a hook installed here would never be called.
+                if (SendCtrlTaps())
+                {
+                    Expect(fired.WaitOne(3000), "hook thread: double tap seen while the installing thread is blocked");
+                    Expect(firedOn != 0 && firedOn != Thread.CurrentThread.ManagedThreadId, "hook thread: is another thread");
+                }
+                else Console.WriteLine("  SKIP  hook thread: no input desktop here, SendInput refused");
+
+                h.Uninstall();
+                h.Uninstall();
+                if (SendCtrlTaps()) Expect(!fired.WaitOne(500), "hook thread: silent after Uninstall");
+
+                bool cycles = true;
+                int slowest = 0;
+                for (int i = 0; i < 50; i++)
+                {
+                    int t0 = Environment.TickCount;
+                    cycles &= h.Install();
+                    h.Uninstall();
+                    slowest = Math.Max(slowest, unchecked(Environment.TickCount - t0));
+                }
+                Expect(cycles, "hook thread: 50 x install + uninstall");
+                Expect(slowest < 1500, "hook thread: stops when asked, not by timeout (slowest " + slowest + " ms)");
+
+                Expect(h.Install(), "hook thread: installs again");
+                if (SendCtrlTaps()) Expect(fired.WaitOne(3000), "hook thread: works after a restart");
+            }
+        }
+
+        private static bool SendCtrlTaps()
+        {
+            for (int i = 0; i < 4; i++)
+            {
+                NativeMethods.INPUT[] input = new NativeMethods.INPUT[1];
+                input[0].type = NativeMethods.INPUT_KEYBOARD;
+                input[0].U.ki.wVk = (ushort)LCtrl;
+                input[0].U.ki.dwFlags = i % 2 == 0 ? 0 : NativeMethods.KEYEVENTF_KEYUP;
+                if (NativeMethods.SendInput(1, input, Marshal.SizeOf(typeof(NativeMethods.INPUT))) != 1) return false;
+            }
+            return true;
+        }
+
+        // ---- GaeKai-TC: a clipboard held by another program does not block the caller ----
+        private static void TestClipboardWait()
+        {
+            using (ManualResetEvent held = new ManualResetEvent(false))
+            using (ManualResetEvent release = new ManualResetEvent(false))
+            {
+                bool opened = false;
+                Thread holder = new Thread(delegate()
+                {
+                    opened = NativeMethods.OpenClipboard(IntPtr.Zero);
+                    held.Set();
+                    release.WaitOne();
+                    if (opened) NativeMethods.CloseClipboard();
+                });
+                holder.Start();
+                held.WaitOne();
+                Expect(opened, "clipboard: test thread holds it");
+
+                Task<string> text = ClipboardHelper.GetTextAsync(IntPtr.Zero);
+                Expect(!text.IsCompleted, "clipboard: caller gets control back while it is held");
+                release.Set();
+                holder.Join();
+                Expect(text.Wait(3000) && text.Result != null, "clipboard: read once it is free");
+            }
         }
 
         private static void ExpectFix(string input, string expected)

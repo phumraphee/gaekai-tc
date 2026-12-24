@@ -48,7 +48,7 @@ namespace GaeKai
             return registered;
         }
 
-        /// <summary>GaeKai-TC: called from the keyboard hook; runs HotkeyPressed later on the message loop.</summary>
+        /// <summary>GaeKai-TC: called from the keyboard hook's own thread (only posts); runs HotkeyPressed later on the message loop.</summary>
         public void PostDoubleCtrl()
         {
             NativeMethods.PostMessage(Handle, WM_APP_DOUBLECTRL, IntPtr.Zero, IntPtr.Zero);

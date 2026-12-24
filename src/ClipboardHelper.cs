@@ -1,7 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Runtime.InteropServices;
-using System.Threading;
+using System.Threading.Tasks;
 
 namespace GaeKai
 {
@@ -37,9 +37,9 @@ namespace GaeKai
         }
 
         /// <summary>เก็บสำเนาคลิปบอร์ดปัจจุบัน คืนค่า null ถ้าเปิดคลิปบอร์ดไม่ได้</summary>
-        public static Snapshot Capture(IntPtr owner)
+        public static async Task<Snapshot> CaptureAsync(IntPtr owner)
         {
-            if (!Open(owner)) return null;
+            if (!await OpenAsync(owner)) return null;
             try
             {
                 Snapshot snapshot = new Snapshot();
@@ -61,10 +61,10 @@ namespace GaeKai
         }
 
         /// <summary>คืนค่าคลิปบอร์ดจากสำเนา (ไม่ให้ไปซ้ำใน Clipboard History ของ Windows)</summary>
-        public static bool Restore(IntPtr owner, Snapshot snapshot)
+        public static async Task<bool> RestoreAsync(IntPtr owner, Snapshot snapshot)
         {
             if (snapshot == null) return false;
-            if (!Open(owner)) return false;
+            if (!await OpenAsync(owner)) return false;
             try
             {
                 NativeMethods.EmptyClipboard();
@@ -83,9 +83,9 @@ namespace GaeKai
             }
         }
 
-        public static string GetText(IntPtr owner)
+        public static async Task<string> GetTextAsync(IntPtr owner)
         {
-            if (!Open(owner)) return null;
+            if (!await OpenAsync(owner)) return null;
             try
             {
                 IntPtr handle = NativeMethods.GetClipboardData(NativeMethods.CF_UNICODETEXT);
@@ -129,7 +129,7 @@ namespace GaeKai
         /// โปรแกรมแก้โค้ดบางตัว (VS Code, Visual Studio) จะคัดลอกทั้งบรรทัดเมื่อกด Ctrl+C โดยไม่ได้คลุมข้อความ
         /// ถ้าเป็นกรณีนี้ต้องไม่แปลง ไม่อย่างนั้นจะได้บรรทัดซ้ำเพิ่มเข้ามา
         /// </summary>
-        public static bool IsWholeLineCopy(IntPtr owner)
+        public static async Task<bool> IsWholeLineCopyAsync(IntPtr owner)
         {
             foreach (string name in LineCopyFormats)
             {
@@ -137,7 +137,7 @@ namespace GaeKai
                 if (format != 0 && NativeMethods.IsClipboardFormatAvailable(format)) return true;
             }
 
-            if (!Open(owner)) return false;
+            if (!await OpenAsync(owner)) return false;
             try
             {
                 foreach (string name in EditorMetadataFormats)
@@ -162,9 +162,9 @@ namespace GaeKai
         }
 
         /// <summary>ใส่ข้อความลงคลิปบอร์ด โดยไม่บันทึกลง Clipboard History (Win+V)</summary>
-        public static bool SetText(IntPtr owner, string text)
+        public static async Task<bool> SetTextAsync(IntPtr owner, string text)
         {
-            if (!Open(owner)) return false;
+            if (!await OpenAsync(owner)) return false;
             try
             {
                 NativeMethods.EmptyClipboard();
@@ -187,13 +187,17 @@ namespace GaeKai
             if (CanUploadToCloudClipboard != 0) SetGlobal(CanUploadToCloudClipboard, zero);
         }
 
-        private static bool Open(IntPtr owner)
+        /// <summary>
+        /// GaeKai-TC: waits without blocking the UI thread. Callers must do all clipboard work and
+        /// CloseClipboard right after this returns, with no further await while the clipboard is open.
+        /// </summary>
+        private static async Task<bool> OpenAsync(IntPtr owner)
         {
             // โปรแกรมอื่นอาจกำลังเปิดคลิปบอร์ดอยู่ชั่วครู่ จึงลองซ้ำ
             for (int attempt = 0; attempt < 20; attempt++)
             {
                 if (NativeMethods.OpenClipboard(owner)) return true;
-                Thread.Sleep(15);
+                await Task.Delay(15);
             }
             return false;
         }

@@ -22,7 +22,7 @@ namespace GaeKai
             await WaitForKeysReleasedAsync(settings.DoubleCtrl
                 ? new Hotkey(NativeMethods.MOD_CONTROL, Keys.None) : settings.Hotkey);
 
-            ClipboardHelper.Snapshot backup = settings.RestoreClipboard ? ClipboardHelper.Capture(owner) : null;
+            ClipboardHelper.Snapshot backup = settings.RestoreClipboard ? await ClipboardHelper.CaptureAsync(owner) : null;
 
             // Terminal: คัดลอกด้วย Ctrl+Insert / วางด้วย Shift+Insert เพราะ Ctrl+C คือหยุดคำสั่งที่กำลังรัน
             TerminalKind terminalKind = TerminalWindows.Foreground();
@@ -36,20 +36,20 @@ namespace GaeKai
             if (selected == null) return false; // ไม่มีข้อความที่คลุมไว้ คลิปบอร์ดไม่ถูกแตะ
 
             if (terminal) selected = TerminalWindows.PrepareForPaste(selected);
-            if (selected == null || ClipboardHelper.IsWholeLineCopy(owner))
+            if (selected == null || await ClipboardHelper.IsWholeLineCopyAsync(owner))
             {
-                ClipboardHelper.Restore(owner, backup);
+                await ClipboardHelper.RestoreAsync(owner, backup);
                 return false;
             }
 
             string converted = LayoutConverter.Fix(selected);
             if (converted == selected)
             {
-                ClipboardHelper.Restore(owner, backup);
+                await ClipboardHelper.RestoreAsync(owner, backup);
                 return false;
             }
 
-            if (!ClipboardHelper.SetText(owner, converted)) return false;
+            if (!await ClipboardHelper.SetTextAsync(owner, converted)) return false;
             if (terminal)
             {
                 // Terminal วางทับข้อความที่คลุมไว้ไม่ได้ จึงลบคำเดิมที่อยู่หน้าเคอร์เซอร์ด้วย Backspace ก่อนวาง
@@ -79,7 +79,7 @@ namespace GaeKai
             {
                 // โปรแกรมปลายทางอ่านคลิปบอร์ดแบบไม่พร้อมกัน ต้องรอให้วางเสร็จก่อนคืนค่า
                 await Task.Delay(PasteSettleMs);
-                ClipboardHelper.Restore(owner, backup);
+                await ClipboardHelper.RestoreAsync(owner, backup);
             }
             return true;
         }
@@ -123,7 +123,7 @@ namespace GaeKai
 
             // โปรแกรมต้นทางอาจยังเขียนข้อมูลรูปแบบอื่นลงคลิปบอร์ดไม่เสร็จ
             await Task.Delay(40);
-            return ClipboardHelper.GetText(owner) ?? string.Empty;
+            return await ClipboardHelper.GetTextAsync(owner) ?? string.Empty;
         }
 
         private static bool IsDown(int vk)
